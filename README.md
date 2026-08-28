@@ -1,6 +1,6 @@
 # Animate Character — Claude Code Skill
 
-Turn any static character image into a lightweight, web-ready sprite sheet animation — powered by [Kling AI](https://klingai.com) (directly or via the [Higgsfield CLI](https://github.com/higgsfield-ai/skills)) and [Claude Code](https://docs.anthropic.com/en/docs/claude-code).
+Turn any static character image into a lightweight, web-ready sprite sheet animation — powered by [Kling AI](https://klingai.com) directly, through the [Higgsfield CLI](https://github.com/higgsfield-ai/skills), or through [Atlas Cloud](https://www.atlascloud.ai/), and [Claude Code](https://docs.anthropic.com/en/docs/claude-code).
 
 <p align="center">
   <img src="demo/fox-coding-animation.gif" alt="Dev Fox animation demo" width="300">
@@ -79,15 +79,20 @@ Plus **one** of these video-generation backends:
 - One-time `higgsfield auth login`
 - Routes Kling 3.0 by default but also unlocks Seedance 2.0, Veo 3.1, Wan 2.7, Hailuo, etc. via a single flag
 
-The dispatcher auto-detects which one to use, or you can force a choice with `--provider=kling` / `--provider=higgsfield`.
+### Option C — Atlas Cloud
+- Set `ATLASCLOUD_API_KEY`
+- Uses Atlas-hosted Kling 3.0 Std or Pro image-to-video
+- Requires no additional CLI or package
 
-| | Kling direct | Higgsfield CLI |
-|---|---|---|
-| Setup | API key + secret env vars | One-time `higgsfield auth login` |
-| Auth | JWT (handled by our script) | CLI handles it |
-| Models | Kling v3 only | Kling 3.0 + 15 others (Veo, Seedance, Wan, Hailuo…) |
-| Cost | Direct Kling billing | Higgsfield credits (your account) |
-| Best for | Sticking with one well-known API | Easy model swapping, simpler auth |
+The dispatcher auto-detects which one to use, or you can force a choice with `--provider=kling`, `--provider=higgsfield`, or `--provider=atlas`.
+
+| | Kling direct | Higgsfield CLI | Atlas Cloud |
+|---|---|---|---|
+| Setup | API key + secret env vars | One-time `higgsfield auth login` | One API key env var |
+| Auth | JWT (handled by our script) | CLI handles it | Bearer token |
+| Models | Kling v3 only | Kling 3.0 + 15 others | Kling 3.0 Std / Pro |
+| Cost | Direct Kling billing | Higgsfield credits | Atlas Cloud billing |
+| Best for | Direct Kling account | Easy model swapping | Unified Atlas API |
 
 ## Installation
 
@@ -110,7 +115,7 @@ chmod +x install.sh && ./install.sh
 The installer will:
 1. Check that ffmpeg and Node.js are installed
 2. Copy the skill to `~/.claude/skills/animate-character`
-3. Detect which backend you already have configured (Kling env vars and/or Higgsfield CLI auth) and walk you through setting one up if neither is ready
+3. Detect Kling or Higgsfield setup and walk you through it. Atlas Cloud can be configured afterward by setting `ATLASCLOUD_API_KEY`.
 
 ### Manual Install
 
@@ -163,6 +168,15 @@ higgsfield auth login          # interactive: opens browser
 higgsfield model list --json   # verify
 ```
 
+#### Option C — Atlas Cloud
+
+```bash
+export ATLASCLOUD_API_KEY="your-api-key"
+```
+
+The generation POST is sent once. Only prediction GET requests use bounded
+retry/backoff.
+
 Auth lives inside the CLI's own config — no env vars to manage.
 
 ## Usage
@@ -209,6 +223,16 @@ node .claude/skills/animate-character/scripts/generate.mjs \
   --output=./output/animation.mp4
 ```
 
+**Force Atlas Cloud:**
+```bash
+node .claude/skills/animate-character/scripts/generate.mjs \
+  --provider=atlas \
+  --image=./character.png \
+  --prompt="A panda bouncing happily on green background" \
+  --mode=std \
+  --output=./output/animation.mp4
+```
+
 **Convert existing video to sprite sheet:**
 ```bash
 node .claude/skills/animate-character/scripts/video-to-spritesheet.mjs \
@@ -225,7 +249,7 @@ node .claude/skills/animate-character/scripts/video-to-spritesheet.mjs \
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `--provider` | auto-detect | Backend: `kling` (direct API) or `higgsfield` (CLI) |
+| `--provider` | auto-detect | Backend: `kling`, `higgsfield`, or `atlas` |
 | `--image` | (required) | Path to source character image |
 | `--prompt` | (required) | Animation description |
 | `--duration` | `5` | Video duration in seconds (5 or 10) |
@@ -234,6 +258,9 @@ node .claude/skills/animate-character/scripts/video-to-spritesheet.mjs \
 | `--output` | `./animation.mp4` | Output file path |
 | `--model` | `kling-v3` | Kling model version (when `--provider=kling`) |
 | `--hf-model` | `kling3_0` | Higgsfield job_set_type (when `--provider=higgsfield`) |
+| `--negative-prompt` | — | Optional Atlas negative prompt |
+| `--poll-interval` | `10` | Atlas prediction polling interval in seconds |
+| `--timeout` | `600` | Atlas generation timeout in seconds |
 
 ### Higgsfield Model Selection
 
@@ -340,8 +367,9 @@ The script auto-snaps `--duration` to the nearest valid value for the chosen mod
 | Issue | Solution |
 |-------|----------|
 | `ffmpeg not found` | Install from https://ffmpeg.org/download.html and ensure it's in your PATH |
-| `No provider configured` | Set `KLING_ACCESS_KEY`+`KLING_SECRET_KEY` *or* run `higgsfield auth login` |
+| `No provider configured` | Configure Kling keys, Higgsfield login, or `ATLASCLOUD_API_KEY` |
 | `higgsfield CLI not found` | `npm install -g @higgsfield-ai/cli` then `higgsfield auth login` |
+| `ATLASCLOUD_API_KEY is required` | Set the Atlas Cloud API key before using `--provider=atlas` |
 | Task times out | Try `--mode=std` for faster generation, or switch to `--hf-model=kling2_6` |
 | Poor background removal | Use a more saturated green in prompts, or try `--remove-bg=none` |
 | Character looks different | Use the same source image and consistent prompt structure across animations |
@@ -351,7 +379,7 @@ The script auto-snaps `--duration` to the nearest valid value for the chosen mod
 
 [MIT](LICENSE) — use at your own risk. No warranty, no guarantees.
 
-Kling AI API usage is subject to [Kling AI's terms](https://klingai.com). Higgsfield CLI usage is subject to [Higgsfield's terms](https://higgsfield.ai). API/credit costs are your responsibility.
+Kling AI API usage is subject to [Kling AI's terms](https://klingai.com). Higgsfield CLI usage is subject to [Higgsfield's terms](https://higgsfield.ai). Atlas Cloud usage is subject to [Atlas Cloud's terms](https://www.atlascloud.ai/). API/credit costs are your responsibility.
 
 ---
 

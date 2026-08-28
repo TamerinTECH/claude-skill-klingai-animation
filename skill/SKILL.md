@@ -1,6 +1,6 @@
 ---
 name: animate-character
-description: Generate character animations from a source image using Kling AI video generation (direct API or via the Higgsfield CLI), then convert the resulting MP4 video into an optimized sprite sheet for web use. Use when the user wants to create character animations, sprite sheets, or animate illustrations.
+description: Generate character animations from a source image using Kling AI video generation (direct API, Higgsfield CLI, or Atlas Cloud), then convert the resulting MP4 video into an optimized sprite sheet for web use. Use when the user wants to create character animations, sprite sheets, or animate illustrations.
 disable-model-invocation: true
 argument-hint: <source-image-path> <animation-description>
 allowed-tools: Read, Write, Bash, Glob, WebFetch
@@ -10,15 +10,16 @@ allowed-tools: Read, Write, Bash, Glob, WebFetch
 
 This skill takes a source character image and an animation description, generates an animated video, then converts the video into an optimized sprite sheet ready for web use.
 
-Two video-generation backends are supported:
+Three video-generation backends are supported:
 - **Kling direct API** — JWT auth, requires `KLING_ACCESS_KEY` + `KLING_SECRET_KEY` env vars.
 - **Higgsfield CLI** — handles auth internally (one-time `higgsfield auth login`). Routes through Kling 3.0 by default but exposes 15+ other models (Seedance, Veo, Wan, Hailuo, …) via a single flag.
+- **Atlas Cloud** — uses Atlas-hosted Kling 3.0 Std or Pro, requires `ATLASCLOUD_API_KEY`.
 
-The dispatcher (`scripts/generate.mjs`) auto-detects which one to use, or the user can force a choice with `--provider=kling` or `--provider=higgsfield`.
+The dispatcher (`scripts/generate.mjs`) auto-detects which one to use, or the user can force a choice with `--provider=kling`, `--provider=higgsfield`, or `--provider=atlas`.
 
 ## Prerequisites
 
-At least one of the two backends must be available:
+At least one backend must be available:
 
 **Option A — Kling direct API:**
 - `KLING_ACCESS_KEY` and `KLING_SECRET_KEY` env vars set.
@@ -29,9 +30,15 @@ At least one of the two backends must be available:
 - One-time `higgsfield auth login`.
 - Verify with `higgsfield model list --json`.
 
+**Option C — Atlas Cloud:**
+- `ATLASCLOUD_API_KEY` env var set.
+- Uses the Atlas Cloud Kling 3.0 image-to-video route. The script uploads the
+  local source image, submits generation once, polls with bounded GET retries,
+  and downloads the result.
+
 ffmpeg must also be installed (verify with `ffmpeg -version`).
 
-If the user has neither configured, ask which one they'd like to use and walk them through setup. If they have both, default to Kling direct unless they specifically asked for Higgsfield.
+If the user has no backend configured, ask which one they'd like to use and walk them through setup. Existing auto-detection priority remains Kling direct, then Higgsfield, then Atlas Cloud.
 
 ## Workflow
 
@@ -85,7 +92,7 @@ Use the dispatcher at `${CLAUDE_SKILL_DIR}/scripts/generate.mjs`. It picks the r
 
 ```bash
 node "${CLAUDE_SKILL_DIR}/scripts/generate.mjs" \
-  --provider=<kling|higgsfield> \
+  --provider=<kling|higgsfield|atlas> \
   --image="<SOURCE_IMAGE_PATH>" \
   --prompt="<the-approved-prompt>" \
   --duration=5 \
@@ -95,7 +102,8 @@ node "${CLAUDE_SKILL_DIR}/scripts/generate.mjs" \
 If `--provider` is omitted, the dispatcher auto-detects:
 1. If `KLING_ACCESS_KEY` + `KLING_SECRET_KEY` are set → Kling direct API.
 2. Else if `higgsfield` CLI is on PATH and authenticated → Higgsfield CLI.
-3. Else: prints setup hints and exits.
+3. Else if `ATLASCLOUD_API_KEY` is set → Atlas Cloud.
+4. Else: prints setup hints and exits.
 
 **Provider-specific options:**
 
@@ -107,6 +115,9 @@ If `--provider` is omitted, the dispatcher auto-detects:
   - `seedance_2_0` — high quality but slow
 
   Update `higgsfield-unlimited.json` when the subscription changes (see "Unlimited Access History" on https://higgsfield.ai). The script also auto-snaps `--duration` to the nearest valid value for the chosen model (e.g., 5 → 6 for minimax_hailuo).
+- **Atlas Cloud (`--provider=atlas`):** Uses Kling 3.0 Std for `--mode=std`
+  and Kling 3.0 Pro for `--mode=pro`. Supports 3-15 second clips. Audio is
+  disabled because the downstream output is a sprite sheet.
 
 The script downloads an MP4 to `--output`.
 
@@ -161,7 +172,7 @@ The user can customize:
 - `--width` — Frame width in pixels (default: 200)
 - `--height` — Frame height in pixels (default: auto, maintains aspect ratio)
 - `--duration` — Video duration in seconds (default: 5, options: 5 or 10)
-- `--provider` — Video backend: "kling" (direct API) or "higgsfield" (CLI). Default: auto-detect.
+- `--provider` — Video backend: "kling", "higgsfield", or "atlas". Default: auto-detect.
 - `--model` — Kling model version when `--provider=kling` (default: kling-v3)
 - `--hf-model` — Higgsfield model job_set_type when `--provider=higgsfield` (default: kling3_0)
 - `--mode` — Quality mode: "std" (fast) or "pro" (higher quality) (default: std). Applies to Kling models only.
@@ -175,6 +186,7 @@ The user can customize:
 - If the video generation times out, suggest trying `--mode=std` for faster generation, or switching to `--hf-model=kling2_6` (faster than kling3_0)
 - If background removal produces poor results, suggest `--remove-bg=auto` or `--remove-bg=none`
 - If `--provider=higgsfield` fails with "higgsfield CLI not found", point the user to `npm install -g @higgsfield-ai/cli` then `higgsfield auth login`
+- If `--provider=atlas` fails with `ATLASCLOUD_API_KEY is required`, configure that environment variable before retrying.
 - If neither provider is configured, the dispatcher prints setup hints — surface those verbatim
 
 ## Additional Resources
@@ -182,5 +194,6 @@ The user can customize:
 - Dispatcher: [scripts/generate.mjs](scripts/generate.mjs)
 - Kling direct provider: [scripts/providers/kling-direct.mjs](scripts/providers/kling-direct.mjs)
 - Higgsfield CLI provider: [scripts/providers/higgsfield-cli.mjs](scripts/providers/higgsfield-cli.mjs)
+- Atlas Cloud provider: [scripts/providers/atlas-cloud.mjs](scripts/providers/atlas-cloud.mjs)
 - Sprite sheet converter: [scripts/video-to-spritesheet.mjs](scripts/video-to-spritesheet.mjs)
 - Back-compat shim: [scripts/kling-generate.mjs](scripts/kling-generate.mjs) — forwards to dispatcher with `--provider=kling`
