@@ -3,14 +3,16 @@
 /**
  * Animate Character — Provider Dispatcher
  *
- * Routes image-to-video generation to one of two providers:
+ * Routes image-to-video generation to one of three providers:
  *   --provider=kling        Direct Kling AI API (JWT auth, KLING_*_KEY env vars)
  *   --provider=higgsfield   Higgsfield CLI (auth via `higgsfield auth login`)
+ *   --provider=atlas        Atlas Cloud API (ATLASCLOUD_API_KEY env var)
  *
  * If --provider is omitted, auto-detects:
  *   1. KLING_ACCESS_KEY + KLING_SECRET_KEY set → kling
  *   2. higgsfield CLI on PATH and authenticated → higgsfield
- *   3. Otherwise: error with setup hints
+ *   3. ATLASCLOUD_API_KEY set → atlas
+ *   4. Otherwise: error with setup hints
  *
  * All other arguments (--image, --prompt, --duration, --output, etc.) are
  * forwarded to the chosen provider script unchanged.
@@ -25,7 +27,8 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 
 const PROVIDERS = {
   kling: resolve(__dirname, 'providers', 'kling-direct.mjs'),
-  higgsfield: resolve(__dirname, 'providers', 'higgsfield-cli.mjs')
+  higgsfield: resolve(__dirname, 'providers', 'higgsfield-cli.mjs'),
+  atlas: resolve(__dirname, 'providers', 'atlas-cloud.mjs')
 };
 
 function findProviderArg(argv) {
@@ -68,6 +71,7 @@ function hasHiggsfieldCli() {
 function autoDetectProvider() {
   if (hasKlingEnv()) return 'kling';
   if (hasHiggsfieldCli()) return 'higgsfield';
+  if (process.env.ATLASCLOUD_API_KEY || process.env.ATLAS_CLOUD_API_KEY) return 'atlas';
   return null;
 }
 
@@ -83,7 +87,11 @@ function printSetupHelp() {
   console.error('    Login:   higgsfield auth login');
   console.error('    See:     https://github.com/higgsfield-ai/skills');
   console.error('');
-  console.error('Then re-run, optionally with --provider=kling or --provider=higgsfield.');
+  console.error('  Option C — Atlas Cloud API:');
+  console.error('    Set ATLASCLOUD_API_KEY.');
+  console.error('    See: https://www.atlascloud.ai/');
+  console.error('');
+  console.error('Then re-run, optionally with --provider=kling, --provider=higgsfield, or --provider=atlas.');
 }
 
 function main() {
